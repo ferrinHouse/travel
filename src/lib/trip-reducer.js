@@ -26,6 +26,8 @@ export function tripReducer(trip, action) {
       return { ...trip, groceries: [...trip.groceries, action.item] };
     case 'grocery/patch':
       return { ...trip, groceries: patchById(trip.groceries, action.id, action.patch) };
+    case 'grocery/remove':
+      return { ...trip, groceries: trip.groceries.filter((i) => i.id !== action.id) };
 
     case 'logistics/add':
       return { ...trip, logistics: [...trip.logistics, action.card] };

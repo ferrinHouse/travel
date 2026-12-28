@@ -8,7 +8,7 @@ import { actor } from '../support/users.mjs';
 import { runHandler } from '../../src/lib/api/run.js';
 import { createActivity, updateActivity, deleteActivity } from '../../src/lib/api/activities.js';
 import { saveChecklistItem, deleteChecklistItem } from '../../src/lib/api/checklist.js';
-import { toggleGroceryItem, createGroceryItem } from '../../src/lib/api/grocery.js';
+import { updateGroceryItem, createGroceryItem, deleteGroceryItem } from '../../src/lib/api/grocery.js';
 import { saveLogisticsCard, deleteLogisticsCard } from '../../src/lib/api/logistics.js';
 import { saveMeal } from '../../src/lib/api/meals.js';
 import { archiveTrip, createTrip, deleteTrip, updateDay, updateTrip } from '../../src/lib/api/trips.js';
@@ -44,8 +44,10 @@ const CASES = [
   ['add a checklist item', saveChecklistItem, () => ({ tripId: trip.id, text: 'Hats', category: 'packing' }), 'member'],
   ['rename a checklist item', saveChecklistItem, () => ({ id: firstChecklist(), text: 'Renamed' }), 'admin'],
   ['delete a checklist item', deleteChecklistItem, () => ({ id: firstChecklist() }), 'admin'],
-  ['tick a grocery item', toggleGroceryItem, () => ({ id: trip.groceries[0].id, isBought: true }), 'member'],
+  ['tick a grocery item', updateGroceryItem, () => ({ id: trip.groceries[0].id, isBought: true }), 'member'],
   ['add a grocery item', createGroceryItem, () => ({ tripId: trip.id, name: 'Eggs', category: 'Breakfast' }), 'member'],
+  ['edit a grocery item', updateGroceryItem, () => ({ id: trip.groceries[0].id, name: 'Oat milk', category: 'Costco' }), 'admin'],
+  ['delete a grocery item', deleteGroceryItem, () => ({ id: trip.groceries[0].id }), 'admin'],
   ['add an activity', createActivity, () => ({ dayId: trip.days[0].id, description: 'Zoo' }), 'admin'],
   ['edit an activity', updateActivity, () => ({ id: trip.days[0].activities[0].id, description: 'Zoo' }), 'admin'],
   ['delete an activity', deleteActivity, () => ({ id: trip.days[0].activities[0].id }), 'admin'],

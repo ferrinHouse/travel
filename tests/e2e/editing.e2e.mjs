@@ -293,4 +293,30 @@ describe('meals and groceries editing', () => {
     assert.equal(item.category, 'Snacks');
     await context.close();
   });
+
+  test('rename a grocery item, move it to another list, then delete it', async () => {
+    const created = await app.prisma.groceryItem.create({ data: { tripId: 'testville', name: 'Rice', category: 'Dinners' } });
+    const { page, context } = await openTrip(app, { tab: 'meals', admin: true });
+    await page.getByRole('button', { name: 'Edit “Rice”' }).click();
+    await page.getByLabel('Edit item name').fill('Rice cups');
+    await page.getByLabel('Edit item category').selectOption('Essentials');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Rice cups' }).waitFor();
+    const saved = await app.prisma.groceryItem.findUnique({ where: { id: created.id } });
+    assert.deepEqual([saved.name, saved.category], ['Rice cups', 'Essentials']);
+
+    await page.getByRole('button', { name: 'Delete “Rice cups”' }).click();
+    await page.getByRole('dialog', { name: 'Delete item?' }).getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('checkbox', { name: 'Rice cups' }).waitFor({ state: 'detached' });
+    assert.equal(await app.prisma.groceryItem.count({ where: { id: created.id } }), 0);
+    await context.close();
+  });
+
+  test('grocery edit and delete buttons only show in Edit mode', async () => {
+    const { page, context } = await openTrip(app, { tab: 'meals' });
+    await page.getByRole('checkbox', { name: 'Milk' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Edit “Milk”' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Delete “Milk”' }).count(), 0);
+    await context.close();
+  });
 });
