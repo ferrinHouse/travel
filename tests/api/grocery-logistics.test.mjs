@@ -2,7 +2,7 @@ import { describe, test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/test-db.mjs';
 import { seedTrip } from '../support/fixtures.mjs';
-import { toggleGroceryItem, createGroceryItem } from '../../src/lib/api/grocery.js';
+import { updateGroceryItem, createGroceryItem, deleteGroceryItem } from '../../src/lib/api/grocery.js';
 import { saveLogisticsCard, deleteLogisticsCard } from '../../src/lib/api/logistics.js';
 import { actor } from '../support/users.mjs';
 import { runHandler } from '../../src/lib/api/run.js';
@@ -22,36 +22,91 @@ beforeEach(async () => {
   trip = await seedTrip(db.prisma);
 });
 
-describe('toggleGroceryItem', () => {
+describe('updateGroceryItem', () => {
   test('members can mark an item bought and unbought', async () => {
     const milk = trip.groceries.find((g) => g.name === 'Milk');
-    let res = await runHandler(toggleGroceryItem, member({ id: milk.id, isBought: true }));
+    let res = await runHandler(updateGroceryItem, member({ id: milk.id, isBought: true }));
     assert.equal(res.status, 200);
     assert.equal(res.body.item.isBought, true);
-    res = await runHandler(toggleGroceryItem, member({ id: milk.id, isBought: false }));
+    res = await runHandler(updateGroceryItem, member({ id: milk.id, isBought: false }));
     assert.equal(res.body.item.isBought, false);
   });
 
   test('a tick queued offline must come from the person now signed in', async () => {
     const milk = trip.groceries.find((g) => g.name === 'Milk');
     const user = actor('member');
-    const own = await runHandler(toggleGroceryItem, { db: db.prisma, user, body: { id: milk.id, isBought: true, queuedBy: `u${user.id}` } });
+    const own = await runHandler(updateGroceryItem, { db: db.prisma, user, body: { id: milk.id, isBought: true, queuedBy: `u${user.id}` } });
     assert.equal(own.status, 200);
-    const other = await runHandler(toggleGroceryItem, member({ id: milk.id, isBought: false, queuedBy: 'u999999' }));
+    const other = await runHandler(updateGroceryItem, member({ id: milk.id, isBought: false, queuedBy: 'u999999' }));
     assert.equal(other.status, 409);
     assert.equal((await db.prisma.groceryItem.findUnique({ where: { id: milk.id } })).isBought, true);
   });
 
   test('validates input and 404s unknown items', async () => {
     const milk = trip.groceries.find((g) => g.name === 'Milk');
-    assert.equal((await runHandler(toggleGroceryItem, member({ id: milk.id }))).status, 400);
-    assert.equal((await runHandler(toggleGroceryItem, member({ id: milk.id, isBought: 1 }))).status, 400);
-    assert.equal((await runHandler(toggleGroceryItem, member(null))).status, 400);
-    assert.equal((await runHandler(toggleGroceryItem, member({ id: 999999, isBought: true }))).status, 404);
+    assert.equal((await runHandler(updateGroceryItem, member({ id: milk.id }))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, member({ id: milk.id, isBought: 1 }))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, member(null))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, member({ id: 999999, isBought: true }))).status, 404);
+  });
+});
+
+describe('editing a grocery item', () => {
+  test('admin renames an item and moves it to another list, keeping its tick', async () => {
+    const milk = trip.groceries.find((g) => g.name === 'Milk');
+    await db.prisma.groceryItem.update({ where: { id: milk.id }, data: { isBought: true } });
+    const res = await runHandler(updateGroceryItem, admin({ id: milk.id, name: ' Oat milk ', category: ' Costco ' }));
+    assert.equal(res.status, 200);
+    const saved = await db.prisma.groceryItem.findUnique({ where: { id: milk.id } });
+    assert.deepEqual([saved.name, saved.category, saved.isBought], ['Oat milk', 'Costco', true]);
+  });
+
+  test('name and category can be changed on their own', async () => {
+    const milk = trip.groceries.find((g) => g.name === 'Milk');
+    let res = await runHandler(updateGroceryItem, admin({ id: milk.id, name: 'Oat milk' }));
+    assert.deepEqual([res.body.item.name, res.body.item.category], ['Oat milk', milk.category]);
+    res = await runHandler(updateGroceryItem, admin({ id: milk.id, category: 'Costco' }));
+    assert.deepEqual([res.body.item.name, res.body.item.category], ['Oat milk', 'Costco']);
+  });
+
+  test('members cannot edit, even alongside a tick', async () => {
+    const milk = trip.groceries.find((g) => g.name === 'Milk');
+    assert.equal((await runHandler(updateGroceryItem, guest({ id: milk.id, name: 'X' }))).status, 401);
+    assert.equal((await runHandler(updateGroceryItem, member({ id: milk.id, name: 'X', isBought: true }))).status, 403);
+    assert.equal((await runHandler(updateGroceryItem, member({ id: milk.id, category: 'X' }))).status, 403);
+    const saved = await db.prisma.groceryItem.findUnique({ where: { id: milk.id } });
+    assert.deepEqual([saved.name, saved.category, saved.isBought], [milk.name, milk.category, milk.isBought]);
+  });
+
+  test('rejects blank fields and 404s unknown items', async () => {
+    const { id } = trip.groceries[0];
+    assert.equal((await runHandler(updateGroceryItem, admin({ id, name: '  ' }))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, admin({ id, category: null }))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, admin({ id: 'abc', name: 'Eggs' }))).status, 400);
+    assert.equal((await runHandler(updateGroceryItem, admin({ id: 999999, name: 'Eggs' }))).status, 404);
+  });
+});
+
+describe('deleteGroceryItem', () => {
+  test('requires admin', async () => {
+    const { id } = trip.groceries[0];
+    assert.equal((await runHandler(deleteGroceryItem, guest({ id }))).status, 401);
+    assert.equal((await runHandler(deleteGroceryItem, member({ id }))).status, 403);
+    assert.equal(await db.prisma.groceryItem.count(), 2);
+  });
+
+  test('deletes only that item; 404 when already gone; 400 for bad id', async () => {
+    const [first, second] = trip.groceries;
+    assert.equal((await runHandler(deleteGroceryItem, admin({ id: first.id }))).status, 200);
+    assert.deepEqual((await db.prisma.groceryItem.findMany()).map((g) => g.id), [second.id]);
+    assert.equal((await runHandler(deleteGroceryItem, admin({ id: first.id }))).status, 404);
+    assert.equal((await runHandler(deleteGroceryItem, admin({}))).status, 400);
+    assert.equal((await runHandler(deleteGroceryItem, admin(null))).status, 400);
   });
 });
 
 describe('createGroceryItem', () => {
+
   test('requires admin', async () => {
     const res = await runHandler(createGroceryItem, guest({ tripId: trip.id, name: 'Eggs', category: 'Breakfast' }));
     assert.equal(res.status, 401);

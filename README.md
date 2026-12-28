@@ -294,7 +294,9 @@ Handlers live in `src/lib/api/` and check permissions with `deny(ctx, action)`: 
 | `POST` | `/api/checklist` | Member | Tick an item, or add one; renaming needs Admin. Ticks sent later from the offline outbox carry `queuedBy` and get a 409 if someone else is signed in |
 | `DELETE` | `/api/checklist` | Admin | Delete a checklist item |
 | `POST` | `/api/grocery` | Member | Tick a grocery item (same `queuedBy` check as checklist ticks) |
+| `POST` | `/api/grocery` | Admin | Rename a grocery item or move it to another list (`name`, `category`) |
 | `PUT` | `/api/grocery` | Member | Add a grocery item |
+| `DELETE` | `/api/grocery` | Admin | Delete a grocery item |
 | `POST`/`PUT`/`DELETE` | `/api/activities` | Admin | Update / create / delete an activity |
 | `POST`/`DELETE` | `/api/logistics` | Admin | Save / delete a logistics card |
 | `POST` | `/api/meals` | Admin | Upsert a meal plan record for a given day and meal type |

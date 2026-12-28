@@ -260,6 +260,14 @@
   text-transform: capitalize;
 }
 
+.groceryEdit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .groceryForm {
   margin-top: 30px;
   border-top: 1px solid var(--border-color);

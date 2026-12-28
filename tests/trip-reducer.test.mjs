@@ -33,6 +33,13 @@ test('grocery patch only touches the matching item', () => {
   assert.strictEqual(tripReducer(next, { type: 'grocery/patch', id: 999, patch: { isBought: false } }).groceries[0].isBought, true);
 });
 
+test('grocery remove only drops the matching item', () => {
+  const start = tripReducer(baseTrip(), { type: 'grocery/add', item: { id: 11, name: 'Eggs', isBought: false, category: 'Breakfast' } });
+  const next = tripReducer(start, { type: 'grocery/remove', id: 10 });
+  assert.deepStrictEqual(next.groceries.map((g) => g.id), [11]);
+  assert.strictEqual(start.groceries.length, 2, 'original state is not mutated');
+});
+
 test('checklist add and remove', () => {
   let trip = tripReducer(baseTrip(), { type: 'checklist/add', item: { id: 3, text: 'Snacks', isCompleted: false, category: 'packing' } });
   assert.strictEqual(trip.checklist.length, 3);

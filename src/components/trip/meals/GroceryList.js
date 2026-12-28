@@ -1,21 +1,24 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { GROCERY_BASE, groceryCategoriesInUse, groceryCategoryOptions } from '@/lib/categories';
 import { apiFetch } from '@/lib/api-client';
 import { useToast } from '@/components/ui/Toast';
 import { saveTick } from '@/components/offline/outbox';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useTrip } from '../TripContext';
+import GroceryItemRow from './GroceryItemRow';
 import styles from '../trip.module.css';
 
 export default function GroceryList() {
-  const { trip, dispatch, canAdd, canToggle } = useTrip();
+  const { trip, dispatch, canEdit, canAdd, canToggle } = useTrip();
   const toast = useToast();
+  const confirm = useConfirm();
   const [form, setForm] = useState({ name: '', category: GROCERY_BASE[0] });
   const [adding, setAdding] = useState(false);
-  const id = useId();
 
   const categories = groceryCategoriesInUse(trip.groceries);
+  const categoryOptions = groceryCategoryOptions(trip.groceries);
 
   const toggle = async (item) => {
     const next = !item.isBought;
@@ -26,6 +29,34 @@ export default function GroceryList() {
     } catch (err) {
       dispatch({ type: 'grocery/patch', id: item.id, patch: { isBought: !next } });
       toast.error(`Couldn't update “${item.name}”: ${err.message}`);
+    }
+  };
+
+  const update = async (item, changes) => {
+    try {
+      const data = await apiFetch('/api/grocery', { method: 'POST', body: { id: item.id, ...changes } });
+      const { name, category } = data.item;
+      dispatch({ type: 'grocery/patch', id: item.id, patch: { name, category } });
+      return true;
+    } catch (err) {
+      toast.error(`Couldn't update “${item.name}”: ${err.message}`);
+      return false;
+    }
+  };
+
+  const remove = async (item) => {
+    const ok = await confirm({
+      title: 'Delete item?',
+      message: `“${item.name}” will be removed from the grocery list.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await apiFetch('/api/grocery', { method: 'DELETE', body: { id: item.id } });
+      dispatch({ type: 'grocery/remove', id: item.id });
+    } catch (err) {
+      toast.error(`Couldn't delete item: ${err.message}`);
     }
   };
 
@@ -61,22 +92,16 @@ export default function GroceryList() {
             {trip.groceries
               .filter((g) => g.category === category)
               .map((item) => (
-                <div key={item.id} className="checklist-item">
-                  <input
-                    id={`${id}-${item.id}`}
-                    type="checkbox"
-                    className="checkbox-custom"
-                    checked={item.isBought}
-                    onChange={() => toggle(item)}
-                    disabled={!canToggle}
-                  />
-                  <label
-                    htmlFor={`${id}-${item.id}`}
-                    className={`${styles.checkLabel} ${item.isBought ? 'completed-text' : ''}`}
-                  >
-                    {item.name}
-                  </label>
-                </div>
+                <GroceryItemRow
+                  key={item.id}
+                  item={item}
+                  categoryOptions={categoryOptions}
+                  canEdit={canEdit}
+                  canToggle={canToggle}
+                  onToggle={() => toggle(item)}
+                  onUpdate={(changes) => update(item, changes)}
+                  onDelete={() => remove(item)}
+                />
               ))}
           </div>
         ))
@@ -100,7 +125,7 @@ export default function GroceryList() {
               value={form.category}
               onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
             >
-              {groceryCategoryOptions(trip.groceries).map((c) => (
+              {categoryOptions.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
